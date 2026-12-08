@@ -11,6 +11,11 @@
   box-sizing: border-box;
 }
 
+html, body {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -31,7 +36,13 @@ body {
   justify-content: center;
   align-items: center;
   overflow: hidden;
-  touch-action: manipulation;
+  touch-action: none;
+}
+
+/* 底圖、虹膜、閉眼圖要一起縮放，視線才不會在點擊時和臉分開 */
+.sprite {
+  position: absolute;
+  inset: 0;
 }
 
 /* 所有角色圖層共用同一個位置 */
@@ -42,6 +53,7 @@ body {
   object-fit: contain;
   pointer-events: none;
   user-select: none;
+  -webkit-user-drag: none;
 }
 
 /* 角色底圖 */
@@ -63,7 +75,7 @@ body {
 }
 
 /* 點擊反應 */
-.stage.reacting #character {
+.stage.reacting .sprite {
   animation: reaction 0.4s ease;
 }
 
@@ -102,26 +114,31 @@ body {
 
 <div class="stage" id="stage">
 
-  <img
-    id="character"
-    class="layer"
-    src="images/character_base.PNG"
-    alt="Character"
-  >
+  <div class="sprite" id="sprite">
+    <img
+      id="character"
+      class="layer"
+      src="images/character.PNG"
+      alt="Character"
+      draggable="false"
+    >
 
-  <img
-    id="iris"
-    class="layer"
-    src="images/iris.PNG"
-    alt=""
-  >
+    <img
+      id="iris"
+      class="layer"
+      src="images/iris.PNG"
+      alt=""
+      draggable="false"
+    >
 
-  <img
-    id="eyelids"
-    class="layer"
-    src="images/eyelids.PNG"
-    alt=""
-  >
+    <img
+      id="eyelids"
+      class="layer"
+      src="images/eyelids.PNG"
+      alt=""
+      draggable="false"
+    >
+  </div>
 
   <div class="dialogue" id="dialogue">
     嗯？你在看我嗎？
@@ -138,25 +155,29 @@ body {
 const CONFIG = {
 
   // 【眼睛座標】
-  // 以角色圖片左上角為基準。
-  // 座標使用 0～1 的比例。
-  // 例如 x: 0.4 代表圖片寬度的 40%。
+  // 以角色圖片左上角為基準，0～1 的比例。
+  // 對應 iris 圖層上兩顆瞳孔的中心。
 
   leftEye: {
-    x: 0.40,
-    y: 0.235
+    x: 0.420,
+    y: 0.205
   },
 
   rightEye: {
-    x: 0.60,
-    y: 0.235
+    x: 0.556,
+    y: 0.205
   },
 
   // 【瞳孔追蹤幅度】
-  // 數值越大，瞳孔移動越明顯。
-  // 單位是圖片原始像素。
+  // 單位是圖片原始像素，繪製時會乘上目前的縮放比例。
+  // 眼睛是橫向杏仁形，所以上下幅度比左右小，
+  // 瞳孔才會留在眼白裡。
 
-  maxMove: 12,
+  maxMoveX: 12,
+  maxMoveY: 7,
+
+  // 游標離兩眼中點多遠（畫面像素）時，視線達到最大幅度。
+  lookDistance: 200,
 
   // 【眨眼設定】
   blinkMin: 2500,
@@ -202,44 +223,63 @@ const lines = [
    4. 眼睛追蹤系統
 ================================= */
 
-// 目前瞳孔位置
+// 目前瞳孔位置（畫面像素）
 let currentX = 0;
 let currentY = 0;
 
-// 目標位置
+// 目標位置（畫面像素）
 let targetX = 0;
 let targetY = 0;
+
+// 最近一次指標，圖片載入或視窗縮放後用來重算
+let lastPointer = null;
 
 // 是否正在眨眼
 let isBlinking = false;
 
 
 /* =================================
-   5. 取得眼睛的畫面位置
+   5. 角色圖在畫面上的實際範圍
 ================================= */
 
-function getEyePosition(eye) {
+// object-fit: contain 會在容器裡留白，視線必須用真正的圖，
+// 不能用整張 img 元素的外框。
+
+function getImageMetrics() {
 
   const rect = character.getBoundingClientRect();
+  const naturalWidth = character.naturalWidth;
+  const naturalHeight = character.naturalHeight;
 
-  // object-fit: contain 的圖片可能有留白，
-  // 所以計算實際圖片顯示範圍。
+  if (!naturalWidth || !naturalHeight || rect.width === 0 || rect.height === 0) {
+    return null;
+  }
 
-  const ratio = Math.min(
-    rect.width / character.naturalWidth,
-    rect.height / character.naturalHeight
+  const scale = Math.min(
+    rect.width / naturalWidth,
+    rect.height / naturalHeight
   );
 
-  const imageWidth = character.naturalWidth * ratio;
-  const imageHeight = character.naturalHeight * ratio;
-
-  const offsetX = (rect.width - imageWidth) / 2;
-  const offsetY = (rect.height - imageHeight) / 2;
+  const width = naturalWidth * scale;
+  const height = naturalHeight * scale;
 
   return {
-    x: rect.left + offsetX + eye.x * imageWidth,
-    y: rect.top + offsetY + eye.y * imageHeight
+    scale: scale,
+    left: rect.left + (rect.width - width) / 2,
+    top: rect.top + (rect.height - height) / 2,
+    width: width,
+    height: height
   };
+
+}
+
+function eyeCenter(metrics, eye) {
+
+  return {
+    x: metrics.left + eye.x * metrics.width,
+    y: metrics.top + eye.y * metrics.height
+  };
+
 }
 
 
@@ -249,58 +289,81 @@ function getEyePosition(eye) {
 
 function trackEyes(clientX, clientY) {
 
-  if (isBlinking) return;
+  const metrics = getImageMetrics();
 
-  const left = getEyePosition(CONFIG.leftEye);
-  const right = getEyePosition(CONFIG.rightEye);
+  if (!metrics) return;
+
+  const left = eyeCenter(metrics, CONFIG.leftEye);
+  const right = eyeCenter(metrics, CONFIG.rightEye);
 
   const centerX = (left.x + right.x) / 2;
   const centerY = (left.y + right.y) / 2;
 
-  const rect = character.getBoundingClientRect();
+  const dx = clientX - centerX;
+  const dy = clientY - centerY;
+  const distance = Math.hypot(dx, dy);
 
-  // 計算滑鼠方向
-  let dx = clientX - centerX;
-  let dy = clientY - centerY;
-
-  const distance = Math.sqrt(dx * dx + dy * dy);
-
-  if (distance > 0) {
-    dx /= distance;
-    dy /= distance;
+  if (distance === 0) {
+    targetX = 0;
+    targetY = 0;
+    return;
   }
 
-  // 限制移動距離
-  const strength = Math.min(
-    distance / 200,
-    1
-  );
+  // 方向先落到眼眶的橢圓上，再依照距離縮小。
+  // 這樣角落的視線也不會把瞳孔推出眼白。
+  const strength = Math.min(distance / CONFIG.lookDistance, 1);
+  const artX = (dx / distance) * CONFIG.maxMoveX * strength;
+  const artY = (dy / distance) * CONFIG.maxMoveY * strength;
 
-  targetX = dx * CONFIG.maxMove * strength;
-  targetY = dy * CONFIG.maxMove * strength;
+  targetX = artX * metrics.scale;
+  targetY = artY * metrics.scale;
 
 }
 
+function rememberPointer(event) {
 
-/* 滑鼠移動 */
-stage.addEventListener("pointermove", (e) => {
+  lastPointer = {
+    x: event.clientX,
+    y: event.clientY,
+    type: event.pointerType
+  };
 
-  if (e.pointerType === "mouse") {
-    trackEyes(e.clientX, e.clientY);
-  }
+  trackEyes(event.clientX, event.clientY);
 
-  if (e.pointerType === "touch") {
-    trackEyes(e.clientX, e.clientY);
-  }
+}
 
-});
+// 整頁都算，不只有角色框。點一下（沒有拖曳）也要看向觸點。
+window.addEventListener("pointerdown", rememberPointer);
+window.addEventListener("pointermove", rememberPointer);
 
+// 滑鼠離開視窗時眼睛回到正中。手指放開則停在最後的觸點。
+document.documentElement.addEventListener("pointerleave", (event) => {
 
-/* 滑鼠離開，眼睛回到中央 */
-stage.addEventListener("pointerleave", () => {
+  if (event.pointerType === "touch") return;
+
+  lastPointer = null;
   targetX = 0;
   targetY = 0;
+
 });
+
+window.addEventListener("resize", () => {
+
+  if (lastPointer) trackEyes(lastPointer.x, lastPointer.y);
+
+});
+
+function onCharacterReady() {
+
+  if (lastPointer) trackEyes(lastPointer.x, lastPointer.y);
+
+}
+
+if (character.complete && character.naturalWidth) {
+  onCharacterReady();
+} else {
+  character.addEventListener("load", onCharacterReady);
+}
 
 
 /* =================================
@@ -309,17 +372,12 @@ stage.addEventListener("pointerleave", () => {
 
 function animateEyes() {
 
-  currentX +=
-    (targetX - currentX) * CONFIG.smoothness;
+  currentX += (targetX - currentX) * CONFIG.smoothness;
+  currentY += (targetY - currentY) * CONFIG.smoothness;
 
-  currentY +=
-    (targetY - currentY) * CONFIG.smoothness;
-
-  // 兩顆眼睛一起移動。
-  // 如果兩眼距離不同，可在此分別設定偏移。
-
+  // 兩顆眼睛畫在同一張圖上，所以一起移動。
   iris.style.transform =
-    `translate(${currentX}px, ${currentY}px)`;
+    "translate(" + currentX.toFixed(3) + "px, " + currentY.toFixed(3) + "px)";
 
   requestAnimationFrame(animateEyes);
 
