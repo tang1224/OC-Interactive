@@ -37,6 +37,38 @@ body {
   align-items: center;
   overflow: hidden;
   touch-action: none;
+
+  /* 【調整呼吸】改這兩個變數即可。
+     --breath-duration  一次完整呼吸的時間，建議 4s～5s。
+     --breath-lift      吸氣時多出來的高度比例。0.01 代表 1%。
+     錨點在腳底，只有上半身輕輕抬起，整張圖不會放大縮小。
+     數字越大，起伏越明顯。 */
+  --breath-duration: 4.5s;
+  --breath-lift: 0.01;
+}
+
+/* 呼吸專用外層。點擊反應留在 .sprite，兩邊的 transform 才不會互相蓋掉。
+   對話框不在這一層裡，所以不會跟著呼吸。 */
+.breath-wrapper {
+  position: absolute;
+  inset: 0;
+  transform-origin: center bottom;
+  animation: breath var(--breath-duration) ease-in-out infinite;
+}
+
+@keyframes breath {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(calc(1 + var(--breath-lift)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breath-wrapper {
+    animation: none;
+  }
 }
 
 /* 底圖、虹膜、閉眼圖要一起縮放，視線才不會在點擊時和臉分開 */
@@ -114,30 +146,32 @@ body {
 
 <div class="stage" id="stage">
 
-  <div class="sprite" id="sprite">
-    <img
-      id="character"
-      class="layer"
-      src="images/character.PNG"
-      alt="Character"
-      draggable="false"
-    >
+  <div class="breath-wrapper">
+    <div class="sprite" id="sprite">
+      <img
+        id="character"
+        class="layer"
+        src="images/character.PNG"
+        alt="Character"
+        draggable="false"
+      >
 
-    <img
-      id="iris"
-      class="layer"
-      src="images/iris.PNG"
-      alt=""
-      draggable="false"
-    >
+      <img
+        id="iris"
+        class="layer"
+        src="images/iris.PNG"
+        alt=""
+        draggable="false"
+      >
 
-    <img
-      id="eyelids"
-      class="layer"
-      src="images/eyelids.PNG"
-      alt=""
-      draggable="false"
-    >
+      <img
+        id="eyelids"
+        class="layer"
+        src="images/eyelids.PNG"
+        alt=""
+        draggable="false"
+      >
+    </div>
   </div>
 
   <div class="dialogue" id="dialogue">
