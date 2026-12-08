@@ -5,64 +5,95 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OC Interactive</title>
+
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
   background: #171923;
-  color: white;
+  color: #fff;
   font-family: sans-serif;
-}
-
-.stage {
-  width: min(90vw, 420px);
-  height: 600px;
-  position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   overflow: hidden;
 }
 
-.character {
+.stage {
+  position: relative;
+  width: min(100vw, 500px);
+  height: min(90vh, 740px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+/* 所有角色圖層共用同一個位置 */
+.layer {
+  position: absolute;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  cursor: pointer;
-  transform-origin: 50% 65%;
-  transition: transform .18s ease;
+  pointer-events: none;
   user-select: none;
-  -webkit-user-drag: none;
 }
 
-.character:hover {
-  filter: brightness(1.06);
+/* 角色底圖 */
+#character {
+  z-index: 1;
 }
 
-.character.clicked {
-  animation: react .45s ease;
+/* 左右虹膜圖層 */
+#iris {
+  z-index: 2;
+  transition: opacity 0.1s;
 }
 
-@keyframes react {
-  0%, 100% { transform: scale(1); }
-  35% { transform: scale(1.05) rotate(-2deg); }
-  70% { transform: scale(.98) rotate(2deg); }
+/* 整張閉眼圖 */
+#eyelids {
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.06s;
 }
 
+/* 點擊反應 */
+.stage.reacting #character {
+  animation: reaction 0.4s ease;
+}
+
+@keyframes reaction {
+  0%, 100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.025);
+  }
+  70% {
+    transform: scale(0.99);
+  }
+}
+
+/* 對話框 */
 .dialogue {
   position: absolute;
-  bottom: 24px;
+  z-index: 5;
+  bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #292d40;
-  padding: 14px 22px;
-  border-radius: 20px;
-  min-width: 180px;
-  text-align: center;
+  width: max-content;
+  max-width: 90%;
+  padding: 12px 22px;
+  border-radius: 30px;
+  background: rgba(35, 38, 53, 0.92);
   font-size: 14px;
+  text-align: center;
+  pointer-events: none;
 }
 </style>
 </head>
@@ -70,70 +101,305 @@ body {
 <body>
 
 <div class="stage" id="stage">
+
   <img
-    class="character"
     id="character"
-    src="character.PNG"
-    alt="OC Character"
+    class="layer"
+    src="images/character_base.PNG"
+    alt="Character"
   >
+
+  <img
+    id="iris"
+    class="layer"
+    src="images/iris.PNG"
+    alt=""
+  >
+
+  <img
+    id="eyelids"
+    class="layer"
+    src="images/eyelids.PNG"
+    alt=""
+  >
+
   <div class="dialogue" id="dialogue">
     嗯？你在看我嗎？
   </div>
+
 </div>
 
 <script>
+
+/* =================================
+   1. 基本設定
+================================= */
+
+const CONFIG = {
+
+  // 【眼睛座標】
+  // 以角色圖片左上角為基準。
+  // 座標使用 0～1 的比例。
+  // 例如 x: 0.4 代表圖片寬度的 40%。
+
+  leftEye: {
+    x: 0.40,
+    y: 0.235
+  },
+
+  rightEye: {
+    x: 0.60,
+    y: 0.235
+  },
+
+  // 【瞳孔追蹤幅度】
+  // 數值越大，瞳孔移動越明顯。
+  // 單位是圖片原始像素。
+
+  maxMove: 12,
+
+  // 【眨眼設定】
+  blinkMin: 2500,
+  blinkMax: 6000,
+  blinkDuration: 130,
+
+  // 【眼睛移動平滑度】
+  // 越小越慢，越大越快。
+  smoothness: 0.12
+
+};
+
+
+/* =================================
+   2. 取得 HTML 元素
+================================= */
+
 const stage = document.getElementById("stage");
 const character = document.getElementById("character");
+const iris = document.getElementById("iris");
+const eyelids = document.getElementById("eyelids");
 const dialogue = document.getElementById("dialogue");
+
+
+/* =================================
+   3. 點擊台詞
+================================= */
+
+// 【修改點擊台詞】
+// 可以自由新增、刪除或修改文字。
 
 const lines = [
   "嗯？你在看我嗎？",
+  "有什麼事？",
+  "……哼。",
   "不要一直盯著我看。",
-  "……有什麼事嗎？",
-  "哼。",
   "今天心情不錯。",
   "你終於來了。"
 ];
 
-// 滑鼠追蹤：用角色傾斜模擬視線方向
-stage.addEventListener("pointermove", (e) => {
-  if (e.pointerType === "touch") return;
 
-  const rect = stage.getBoundingClientRect();
-  const x = (e.clientX - rect.left) / rect.width - 0.5;
-  const y = (e.clientY - rect.top) / rect.height - 0.5;
+/* =================================
+   4. 眼睛追蹤系統
+================================= */
 
-  character.style.transform =
-    `translate(${x * 8}px, ${y * 5}px)
-     rotate(${x * 3}deg)`;
-});
+// 目前瞳孔位置
+let currentX = 0;
+let currentY = 0;
 
-stage.addEventListener("pointerleave", () => {
-  character.style.transform = "";
-});
+// 目標位置
+let targetX = 0;
+let targetY = 0;
 
-// 點擊反應
-character.addEventListener("click", () => {
-  character.classList.remove("clicked");
-  void character.offsetWidth;
-  character.classList.add("clicked");
+// 是否正在眨眼
+let isBlinking = false;
 
-  dialogue.textContent =
-    lines[Math.floor(Math.random() * lines.length)];
-});
 
-// 自動眨眼（先以整張圖的亮度變化模擬）
-function blink() {
-  character.style.opacity = "0.65";
+/* =================================
+   5. 取得眼睛的畫面位置
+================================= */
 
-  setTimeout(() => {
-    character.style.opacity = "1";
-  }, 120);
+function getEyePosition(eye) {
 
-  setTimeout(blink, 2500 + Math.random() * 3500);
+  const rect = character.getBoundingClientRect();
+
+  // object-fit: contain 的圖片可能有留白，
+  // 所以計算實際圖片顯示範圍。
+
+  const ratio = Math.min(
+    rect.width / character.naturalWidth,
+    rect.height / character.naturalHeight
+  );
+
+  const imageWidth = character.naturalWidth * ratio;
+  const imageHeight = character.naturalHeight * ratio;
+
+  const offsetX = (rect.width - imageWidth) / 2;
+  const offsetY = (rect.height - imageHeight) / 2;
+
+  return {
+    x: rect.left + offsetX + eye.x * imageWidth,
+    y: rect.top + offsetY + eye.y * imageHeight
+  };
 }
 
+
+/* =================================
+   6. 滑鼠與觸控追蹤
+================================= */
+
+function trackEyes(clientX, clientY) {
+
+  if (isBlinking) return;
+
+  const left = getEyePosition(CONFIG.leftEye);
+  const right = getEyePosition(CONFIG.rightEye);
+
+  const centerX = (left.x + right.x) / 2;
+  const centerY = (left.y + right.y) / 2;
+
+  const rect = character.getBoundingClientRect();
+
+  // 計算滑鼠方向
+  let dx = clientX - centerX;
+  let dy = clientY - centerY;
+
+  const distance = Math.sqrt(dx * dx + dy * dy);
+
+  if (distance > 0) {
+    dx /= distance;
+    dy /= distance;
+  }
+
+  // 限制移動距離
+  const strength = Math.min(
+    distance / 200,
+    1
+  );
+
+  targetX = dx * CONFIG.maxMove * strength;
+  targetY = dy * CONFIG.maxMove * strength;
+
+}
+
+
+/* 滑鼠移動 */
+stage.addEventListener("pointermove", (e) => {
+
+  if (e.pointerType === "mouse") {
+    trackEyes(e.clientX, e.clientY);
+  }
+
+  if (e.pointerType === "touch") {
+    trackEyes(e.clientX, e.clientY);
+  }
+
+});
+
+
+/* 滑鼠離開，眼睛回到中央 */
+stage.addEventListener("pointerleave", () => {
+  targetX = 0;
+  targetY = 0;
+});
+
+
+/* =================================
+   7. 瞳孔平滑移動
+================================= */
+
+function animateEyes() {
+
+  currentX +=
+    (targetX - currentX) * CONFIG.smoothness;
+
+  currentY +=
+    (targetY - currentY) * CONFIG.smoothness;
+
+  // 兩顆眼睛一起移動。
+  // 如果兩眼距離不同，可在此分別設定偏移。
+
+  iris.style.transform =
+    `translate(${currentX}px, ${currentY}px)`;
+
+  requestAnimationFrame(animateEyes);
+
+}
+
+animateEyes();
+
+
+/* =================================
+   8. 自動眨眼
+================================= */
+
+function blink() {
+
+  if (isBlinking) return;
+
+  isBlinking = true;
+
+  // 隱藏張眼圖層
+  iris.style.opacity = "0";
+
+  // 顯示整張閉眼圖
+  eyelids.style.opacity = "1";
+
+  setTimeout(() => {
+
+    eyelids.style.opacity = "0";
+    iris.style.opacity = "1";
+
+    isBlinking = false;
+
+  }, CONFIG.blinkDuration);
+
+  const next =
+    CONFIG.blinkMin +
+    Math.random() *
+    (CONFIG.blinkMax - CONFIG.blinkMin);
+
+  setTimeout(blink, next);
+
+}
+
+// 啟動眨眼
 setTimeout(blink, 3000);
+
+
+/* =================================
+   9. 點擊角色反應
+================================= */
+
+stage.addEventListener("click", () => {
+
+  // 隨機顯示台詞
+  const randomLine =
+    lines[Math.floor(Math.random() * lines.length)];
+
+  dialogue.textContent = randomLine;
+
+  // 播放角色反應動畫
+  stage.classList.remove("reacting");
+
+  void stage.offsetWidth;
+
+  stage.classList.add("reacting");
+
+});
+
+
+/* =================================
+   10. 圖片載入檢查
+================================= */
+
+[character, iris, eyelids].forEach(img => {
+
+  img.addEventListener("error", () => {
+    console.error("圖片載入失敗：", img.src);
+  });
+
+});
+
 </script>
 
 </body>
