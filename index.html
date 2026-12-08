@@ -45,10 +45,19 @@ body {
      數字越大，起伏越明顯。 */
   --breath-duration: 4.5s;
   --breath-lift: 0.01;
+
+  /* 【想睡時的呼吸】閒置打盹時改用這個較慢的節奏。 */
+  --sleepy-breath-duration: 7.5s;
+
+  /* 【瞳孔驚嚇縮小】1 是原來的大小。0.74 代表縮到 74%，再彈回來。 */
+  --pupil-shrink: 0.74;
+
+  /* 【臉紅顏色】中間最深，邊緣要淡到看不見。 */
+  --blush-color: rgba(255, 112, 146, 0.72);
 }
 
-/* 呼吸專用外層。點擊反應留在 .sprite，兩邊的 transform 才不會互相蓋掉。
-   對話框不在這一層裡，所以不會跟著呼吸。 */
+/* 呼吸專用外層。點擊的傾斜留在 .sprite，兩邊的 transform 才不會互相蓋掉。
+   對話框不在這一層裡，所以不會跟著呼吸或點頭。 */
 .breath-wrapper {
   position: absolute;
   inset: 0;
@@ -65,19 +74,18 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .breath-wrapper {
-    animation: none;
-  }
+.stage.sleepy {
+  --breath-duration: var(--sleepy-breath-duration);
 }
 
-/* 底圖、虹膜、閉眼圖要一起縮放，視線才不會在點擊時和臉分開 */
+/* 底圖、虹膜、眼皮、臉紅要一起動，視線和臉才不會分開。
+   傾斜的軸心放在胸口附近，頭會輕輕偏，腳不會甩很遠。 */
 .sprite {
   position: absolute;
   inset: 0;
+  transform-origin: 50% 58%;
 }
 
-/* 所有角色圖層共用同一個位置 */
 .layer {
   position: absolute;
   width: 100%;
@@ -88,42 +96,125 @@ body {
   -webkit-user-drag: none;
 }
 
-/* 角色底圖 */
 #character {
   z-index: 1;
 }
 
-/* 左右虹膜圖層 */
-#iris {
+/* 兩顆虹膜是同一張圖各裁一半，縮小才會停在各自的眼眶裡。 */
+#iris-rig {
   z-index: 2;
   transition: opacity 0.1s;
 }
 
-/* 整張閉眼圖 */
+.iris-part {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.iris-part.left {
+  clip-path: inset(0 50% 0 0);
+}
+
+.iris-part.right {
+  clip-path: inset(0 0 0 50%);
+}
+
+.stage.startled .iris-part {
+  animation: pupil-shrink 0.42s ease-in-out;
+}
+
+@keyframes pupil-shrink {
+  0%, 100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(var(--pupil-shrink));
+  }
+}
+
 #eyelids {
   z-index: 3;
   opacity: 0;
-  transition: opacity 0.06s;
+  transition: opacity 0.08s linear;
 }
 
-/* 點擊反應 */
+#eyelids.lowering {
+  transition: opacity 0.9s ease;
+}
+
+/* 臉紅。位置由腳本依圖檔座標擺上，會跟著角色縮放。 */
+.blush {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.blush-cheek {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center,
+    var(--blush-color) 0%,
+    rgba(255, 130, 156, 0.34) 48%,
+    transparent 74%);
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  pointer-events: none;
+}
+
+.stage.blushing .blush-cheek {
+  opacity: 1;
+}
+
+/* 【點擊傾斜】角度改這裡。正負是左右搖。 */
 .stage.reacting .sprite {
-  animation: reaction 0.4s ease;
+  animation: reaction 0.55s ease;
 }
 
 @keyframes reaction {
   0%, 100% {
-    transform: scale(1);
+    transform: rotate(0deg) scale(1);
   }
-  35% {
-    transform: scale(1.025);
+  28% {
+    transform: rotate(-1.4deg) scale(1.012);
   }
-  70% {
-    transform: scale(0.99);
+  58% {
+    transform: rotate(1.05deg) scale(1.006);
+  }
+  82% {
+    transform: rotate(-0.35deg) scale(1);
   }
 }
 
-/* 對話框 */
+/* 【彩蛋搖頭】連點時幅度比普通點擊大一點。 */
+.stage.easter .sprite {
+  animation: easter-pop 0.7s ease;
+}
+
+@keyframes easter-pop {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  16% {
+    transform: rotate(-2.2deg) scale(1.02);
+  }
+  38% {
+    transform: rotate(1.8deg) scale(1.014);
+  }
+  60% {
+    transform: rotate(-1.1deg) scale(1.006);
+  }
+  80% {
+    transform: rotate(0.4deg) scale(1);
+  }
+}
+
 .dialogue {
   position: absolute;
   z-index: 5;
@@ -138,6 +229,20 @@ body {
   font-size: 14px;
   text-align: center;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breath-wrapper,
+  .stage.reacting .sprite,
+  .stage.easter .sprite,
+  .stage.startled .iris-part {
+    animation: none;
+  }
+
+  #eyelids,
+  .blush-cheek {
+    transition: none;
+  }
 }
 </style>
 </head>
@@ -156,13 +261,27 @@ body {
         draggable="false"
       >
 
-      <img
-        id="iris"
-        class="layer"
-        src="images/iris.PNG"
-        alt=""
-        draggable="false"
-      >
+      <div class="blush" id="blush" aria-hidden="true">
+        <span class="blush-cheek"></span>
+        <span class="blush-cheek"></span>
+      </div>
+
+      <div id="iris-rig" class="layer">
+        <img
+          id="iris"
+          class="iris-part left"
+          src="images/iris.PNG"
+          alt=""
+          draggable="false"
+        >
+        <img
+          id="iris-right"
+          class="iris-part right"
+          src="images/iris.PNG"
+          alt=""
+          draggable="false"
+        >
+      </div>
 
       <img
         id="eyelids"
@@ -202,10 +321,27 @@ const CONFIG = {
     y: 0.205
   },
 
+  // 【打盹時眼皮遮住的範圍】
+  // 同樣是圖檔上的比例。rx、ry 是眼周橢圓的半徑。
+  // 改大一點，閉眼的感覺會蓋比較滿。
+
+  dozeEyes: [
+    { x: 0.420, y: 0.205, rx: 0.044, ry: 0.024 },
+    { x: 0.556, y: 0.205, rx: 0.042, ry: 0.024 }
+  ],
+
+  // 【臉紅位置】圖檔比例。中心點加上橢圓半徑。
+  // 左右各一塊，改 x、y 可以挪到真正的臉頰上。
+
+  cheeks: [
+    { x: 0.408, y: 0.254, rx: 0.050, ry: 0.030 },
+    { x: 0.606, y: 0.256, rx: 0.050, ry: 0.032 }
+  ],
+
   // 【瞳孔追蹤幅度】
   // 單位是圖片原始像素，繪製時會乘上目前的縮放比例。
   // 眼睛是橫向杏仁形，所以上下幅度比左右小，
-  // 瞳孔才會留在眼白裡。
+  // 瞳孔才會留在眼白裡。彈簧就算過衝也不會超出這個橢圓。
 
   maxMoveX: 12,
   maxMoveY: 7,
@@ -213,14 +349,49 @@ const CONFIG = {
   // 游標離兩眼中點多遠（畫面像素）時，視線達到最大幅度。
   lookDistance: 200,
 
-  // 【眨眼設定】
+  // 【視線彈簧】
+  // springOmega 越大，越快追上游標。
+  // springZeta 小於 1 會有一點過衝再收回來；1 以上就不會甩過頭。
+  // 系統設定減少動態時，改用後面那組較穩的值。
+
+  springOmega: 10,
+  springZeta: 0.55,
+  springOmegaCalm: 18,
+  springZetaCalm: 1.2,
+
+  // 【眨眼設定】單位是毫秒。
+  firstBlink: 3000,
   blinkMin: 2500,
   blinkMax: 6000,
   blinkDuration: 130,
 
-  // 【眼睛移動平滑度】
-  // 越小越慢，越大越快。
-  smoothness: 0.12
+  // 【打盹】
+  // idleToSleep：多久沒有滑鼠或觸控就開始想睡。建議 8000～10000。
+  // idleMove：小於此距離（畫面像素）的抖動不算有人在動。
+  // sleepyLid：眼皮不透明度。0 是全開，1 是全閉，0.8 左右像半閉。
+  // wakeBlink：被叫醒時快速眨一下的時間。
+
+  idleToSleep: 9000,
+  idleMove: 4,
+  sleepyLid: 0.8,
+  wakeBlink: 90,
+
+  // 【臉紅】
+  // 在 blushWindow 毫秒內點滿 blushClicks 次就臉紅。
+  // blushHold：出現後多久淡出。再點到會重新計時。
+
+  blushClicks: 3,
+  blushWindow: 4000,
+  blushHold: 5000,
+
+  // 【連點彩蛋】
+  // 在 easterWindow 毫秒內點滿 easterClicks 次，
+  // 改說彩蛋台詞，並搖得比較大。
+  // easterHold：彩蛋台詞至少停留多久，這段時間再點也不會被一般台詞蓋掉。
+
+  easterClicks: 7,
+  easterWindow: 3000,
+  easterHold: 1200
 
 };
 
@@ -231,9 +402,12 @@ const CONFIG = {
 
 const stage = document.getElementById("stage");
 const character = document.getElementById("character");
-const iris = document.getElementById("iris");
+const irisRig = document.getElementById("iris-rig");
+const irisLeft = document.getElementById("iris");
+const irisRight = document.getElementById("iris-right");
 const eyelids = document.getElementById("eyelids");
 const dialogue = document.getElementById("dialogue");
+const blushCheeks = Array.from(document.querySelectorAll(".blush-cheek"));
 
 
 /* =================================
@@ -252,58 +426,89 @@ const lines = [
   "你終於來了。"
 ];
 
+// 【彩蛋台詞】
+// 短時間連點很多下時，改顯示這裡的句子，不走上面的一般台詞。
+// 可以自由改寫、新增或刪除。
+
+const easterLines = [
+  "好了好了，我知道了。",
+  "……你很閒嗎？",
+  "再點下去，我要躲起來了。"
+];
+
 
 /* =================================
-   4. 眼睛追蹤系統
+   4. 狀態
 ================================= */
 
-// 目前瞳孔位置（畫面像素）
 let currentX = 0;
 let currentY = 0;
-
-// 目標位置（畫面像素）
+let velocityX = 0;
+let velocityY = 0;
 let targetX = 0;
 let targetY = 0;
-
-// 最近一次指標，圖片載入或視窗縮放後用來重算
 let lastPointer = null;
+let lastFrame = performance.now();
 
-// 是否正在眨眼
 let isBlinking = false;
+let isSleepy = false;
+let idleTimer = 0;
+let blushTimer = 0;
+let lastActivityX = null;
+let lastActivityY = null;
+const clickTimes = [];
+let easterUntil = 0;
+
+const motionMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
+let reduceMotion = motionMedia.matches;
+
+motionMedia.addEventListener("change", (event) => {
+  reduceMotion = event.matches;
+});
 
 
 /* =================================
    5. 角色圖在畫面上的實際範圍
 ================================= */
 
-// object-fit: contain 會在容器裡留白，視線必須用真正的圖，
-// 不能用整張 img 元素的外框。
+function metricsFromSize(width, height, left, top) {
 
-function getImageMetrics() {
-
-  const rect = character.getBoundingClientRect();
   const naturalWidth = character.naturalWidth;
   const naturalHeight = character.naturalHeight;
 
-  if (!naturalWidth || !naturalHeight || rect.width === 0 || rect.height === 0) {
+  if (!naturalWidth || !naturalHeight || width === 0 || height === 0) {
     return null;
   }
 
-  const scale = Math.min(
-    rect.width / naturalWidth,
-    rect.height / naturalHeight
-  );
-
-  const width = naturalWidth * scale;
-  const height = naturalHeight * scale;
+  const scale = Math.min(width / naturalWidth, height / naturalHeight);
+  const contentW = naturalWidth * scale;
+  const contentH = naturalHeight * scale;
 
   return {
     scale: scale,
-    left: rect.left + (rect.width - width) / 2,
-    top: rect.top + (rect.height - height) / 2,
-    width: width,
-    height: height
+    left: left + (width - contentW) / 2,
+    top: top + (height - contentH) / 2,
+    offsetX: (width - contentW) / 2,
+    offsetY: (height - contentH) / 2,
+    width: contentW,
+    height: contentH
   };
+
+}
+
+// 含呼吸、傾斜之後的畫面位置，用來算游標相對眼睛的方向。
+function getImageMetrics() {
+
+  const rect = character.getBoundingClientRect();
+  return metricsFromSize(rect.width, rect.height, rect.left, rect.top);
+
+}
+
+// 不含 transform 的排版位置。臉紅和瞳孔縮放的軸心用這個，
+// 才不會被呼吸又縮放一次。
+function getLayoutMetrics() {
+
+  return metricsFromSize(character.offsetWidth, character.offsetHeight, 0, 0);
 
 }
 
@@ -329,10 +534,8 @@ function trackEyes(clientX, clientY) {
 
   const left = eyeCenter(metrics, CONFIG.leftEye);
   const right = eyeCenter(metrics, CONFIG.rightEye);
-
   const centerX = (left.x + right.x) / 2;
   const centerY = (left.y + right.y) / 2;
-
   const dx = clientX - centerX;
   const dy = clientY - centerY;
   const distance = Math.hypot(dx, dy);
@@ -344,13 +547,9 @@ function trackEyes(clientX, clientY) {
   }
 
   // 方向先落到眼眶的橢圓上，再依照距離縮小。
-  // 這樣角落的視線也不會把瞳孔推出眼白。
   const strength = Math.min(distance / CONFIG.lookDistance, 1);
-  const artX = (dx / distance) * CONFIG.maxMoveX * strength;
-  const artY = (dy / distance) * CONFIG.maxMoveY * strength;
-
-  targetX = artX * metrics.scale;
-  targetY = artY * metrics.scale;
+  targetX = (dx / distance) * CONFIG.maxMoveX * strength * metrics.scale;
+  targetY = (dy / distance) * CONFIG.maxMoveY * strength * metrics.scale;
 
 }
 
@@ -366,9 +565,346 @@ function rememberPointer(event) {
 
 }
 
-// 整頁都算，不只有角色框。點一下（沒有拖曳）也要看向觸點。
-window.addEventListener("pointerdown", rememberPointer);
-window.addEventListener("pointermove", rememberPointer);
+function clampGaze() {
+
+  const metrics = getImageMetrics();
+
+  if (!metrics) return;
+
+  const maxX = CONFIG.maxMoveX * metrics.scale;
+  const maxY = CONFIG.maxMoveY * metrics.scale;
+
+  if (maxX <= 0 || maxY <= 0) return;
+
+  const nx = currentX / maxX;
+  const ny = currentY / maxY;
+  const outside = nx * nx + ny * ny;
+
+  if (outside <= 1) return;
+
+  const pull = 1 / Math.sqrt(outside);
+  currentX *= pull;
+  currentY *= pull;
+
+  // 把往外衝的速度消掉，才不會卡在眼眶邊緣抖。
+  const radial = (velocityX / maxX) * nx + (velocityY / maxY) * ny;
+
+  if (radial > 0) {
+    velocityX -= radial * nx * maxX;
+    velocityY -= radial * ny * maxY;
+  }
+
+}
+
+
+/* =================================
+   7. 有點延遲的彈簧視線
+================================= */
+
+function animateEyes(now) {
+
+  const dt = Math.min(0.034, Math.max(0, (now - lastFrame) / 1000));
+  lastFrame = now;
+
+  const omega = reduceMotion ? CONFIG.springOmegaCalm : CONFIG.springOmega;
+  const zeta = reduceMotion ? CONFIG.springZetaCalm : CONFIG.springZeta;
+  const accelX = omega * omega * (targetX - currentX) - 2 * zeta * omega * velocityX;
+  const accelY = omega * omega * (targetY - currentY) - 2 * zeta * omega * velocityY;
+
+  velocityX += accelX * dt;
+  velocityY += accelY * dt;
+  currentX += velocityX * dt;
+  currentY += velocityY * dt;
+  clampGaze();
+
+  irisRig.style.transform =
+    "translate(" + currentX.toFixed(3) + "px, " + currentY.toFixed(3) + "px)";
+
+  requestAnimationFrame(animateEyes);
+
+}
+
+requestAnimationFrame(animateEyes);
+
+
+/* =================================
+   8. 眼皮：眨眼與打盹
+================================= */
+
+function applyDozeMask() {
+
+  const metrics = getLayoutMetrics();
+
+  if (!metrics) return;
+
+  const layers = CONFIG.dozeEyes.map((eye) => {
+    const cx = metrics.offsetX + eye.x * metrics.width;
+    const cy = metrics.offsetY + eye.y * metrics.height;
+    const rx = eye.rx * metrics.width;
+    const ry = eye.ry * metrics.height;
+    return "radial-gradient(ellipse " + rx.toFixed(1) + "px " + ry.toFixed(1) +
+      "px at " + cx.toFixed(1) + "px " + cy.toFixed(1) + "px, #000 46%, transparent 76%)";
+  });
+
+  const mask = layers.join(", ");
+  eyelids.style.maskImage = mask;
+  eyelids.style.webkitMaskImage = mask;
+
+}
+
+function clearLidMask() {
+
+  eyelids.style.maskImage = "none";
+  eyelids.style.webkitMaskImage = "none";
+
+}
+
+function showShut() {
+
+  eyelids.classList.remove("lowering");
+  eyelids.style.transition = "none";
+  clearLidMask();
+  eyelids.style.opacity = "1";
+  void eyelids.offsetWidth;
+  eyelids.style.transition = "";
+  irisRig.style.opacity = "0";
+
+}
+
+function showRestingLids() {
+
+  irisRig.style.opacity = "1";
+
+  if (isSleepy) {
+    eyelids.classList.add("lowering");
+    applyDozeMask();
+    eyelids.style.opacity = String(CONFIG.sleepyLid);
+    return;
+  }
+
+  eyelids.classList.remove("lowering");
+  clearLidMask();
+  eyelids.style.opacity = "0";
+
+}
+
+function closeEyesFor(ms, then) {
+
+  if (isBlinking) {
+    if (then) setTimeout(then, ms);
+    return;
+  }
+
+  isBlinking = true;
+  showShut();
+
+  setTimeout(() => {
+    isBlinking = false;
+    showRestingLids();
+    if (then) then();
+  }, ms);
+
+}
+
+function scheduleBlink() {
+
+  const wait = CONFIG.blinkMin + Math.random() * (CONFIG.blinkMax - CONFIG.blinkMin);
+
+  setTimeout(() => {
+    closeEyesFor(CONFIG.blinkDuration, scheduleBlink);
+  }, wait);
+
+}
+
+setTimeout(scheduleBlink, CONFIG.firstBlink);
+
+function restartBreath() {
+
+  const breath = document.querySelector(".breath-wrapper");
+  breath.style.animation = "none";
+  void breath.offsetWidth;
+  breath.style.animation = "";
+
+}
+
+function fallAsleep() {
+
+  if (isSleepy) return;
+
+  isSleepy = true;
+  stage.classList.add("sleepy");
+  targetX = 0;
+  targetY = 0;
+  restartBreath();
+
+  if (!isBlinking) showRestingLids();
+
+}
+
+function wake() {
+
+  if (!isSleepy) return;
+
+  isSleepy = false;
+  stage.classList.remove("sleepy");
+  restartBreath();
+  closeEyesFor(CONFIG.wakeBlink);
+
+}
+
+function armIdle() {
+
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(fallAsleep, CONFIG.idleToSleep);
+
+}
+
+function poke() {
+
+  if (isSleepy) wake();
+  armIdle();
+
+}
+
+function movedEnough(x, y) {
+
+  if (lastActivityX === null) {
+    lastActivityX = x;
+    lastActivityY = y;
+    return true;
+  }
+
+  const distance = Math.hypot(x - lastActivityX, y - lastActivityY);
+  lastActivityX = x;
+  lastActivityY = y;
+  return distance >= CONFIG.idleMove;
+
+}
+
+armIdle();
+
+
+/* =================================
+   9. 臉紅、驚嚇、傾斜、彩蛋
+================================= */
+
+function placeOverlays() {
+
+  const metrics = getLayoutMetrics();
+
+  if (!metrics) return;
+
+  CONFIG.cheeks.forEach((cheek, index) => {
+    const el = blushCheeks[index];
+    const cx = metrics.offsetX + cheek.x * metrics.width;
+    const cy = metrics.offsetY + cheek.y * metrics.height;
+    const rx = cheek.rx * metrics.width;
+    const ry = cheek.ry * metrics.height;
+
+    el.style.left = (cx - rx) + "px";
+    el.style.top = (cy - ry) + "px";
+    el.style.width = (rx * 2) + "px";
+    el.style.height = (ry * 2) + "px";
+    el.style.filter = "blur(" + Math.max(2, ry * 0.32).toFixed(1) + "px)";
+  });
+
+  [[irisLeft, CONFIG.leftEye], [irisRight, CONFIG.rightEye]].forEach(([el, eye]) => {
+    const x = metrics.offsetX + eye.x * metrics.width;
+    const y = metrics.offsetY + eye.y * metrics.height;
+    el.style.transformOrigin = x.toFixed(1) + "px " + y.toFixed(1) + "px";
+  });
+
+  if (isSleepy && !isBlinking) applyDozeMask();
+
+}
+
+function showBlush() {
+
+  stage.classList.add("blushing");
+  clearTimeout(blushTimer);
+  blushTimer = setTimeout(() => {
+    stage.classList.remove("blushing");
+  }, CONFIG.blushHold);
+
+}
+
+function startle() {
+
+  if (reduceMotion) return;
+
+  stage.classList.remove("startled");
+  void stage.offsetWidth;
+  stage.classList.add("startled");
+
+}
+
+function playMotion(kind) {
+
+  stage.classList.remove("reacting", "easter");
+  void stage.offsetWidth;
+
+  if (reduceMotion) return;
+
+  stage.classList.add(kind === "easter" ? "easter" : "reacting");
+
+}
+
+function pick(list) {
+
+  return list[Math.floor(Math.random() * list.length)];
+
+}
+
+stage.addEventListener("click", () => {
+
+  const now = performance.now();
+
+  clickTimes.push(now);
+
+  const oldest = now - Math.max(CONFIG.blushWindow, CONFIG.easterWindow);
+
+  while (clickTimes.length && clickTimes[0] < oldest) clickTimes.shift();
+
+  const burst = clickTimes.filter((time) => now - time <= CONFIG.easterWindow).length;
+  const shy = clickTimes.filter((time) => now - time <= CONFIG.blushWindow).length;
+
+  startle();
+
+  if (now < easterUntil) return;
+
+  if (burst >= CONFIG.easterClicks) {
+    dialogue.textContent = pick(easterLines);
+    playMotion("easter");
+    showBlush();
+    clickTimes.length = 0;
+    easterUntil = now + CONFIG.easterHold;
+    return;
+  }
+
+  if (shy >= CONFIG.blushClicks) showBlush();
+
+  dialogue.textContent = pick(lines);
+  playMotion("normal");
+
+});
+
+
+/* =================================
+   10. 指標：看向、叫醒、閒置
+================================= */
+
+window.addEventListener("pointerdown", (event) => {
+  rememberPointer(event);
+  lastActivityX = event.clientX;
+  lastActivityY = event.clientY;
+  poke();
+});
+
+window.addEventListener("pointermove", (event) => {
+  rememberPointer(event);
+
+  if (movedEnough(event.clientX, event.clientY)) poke();
+});
 
 // 滑鼠離開視窗時眼睛回到正中。手指放開則停在最後的觸點。
 document.documentElement.addEventListener("pointerleave", (event) => {
@@ -382,13 +918,13 @@ document.documentElement.addEventListener("pointerleave", (event) => {
 });
 
 window.addEventListener("resize", () => {
-
+  placeOverlays();
   if (lastPointer) trackEyes(lastPointer.x, lastPointer.y);
-
 });
 
 function onCharacterReady() {
 
+  placeOverlays();
   if (lastPointer) trackEyes(lastPointer.x, lastPointer.y);
 
 }
@@ -401,90 +937,10 @@ if (character.complete && character.naturalWidth) {
 
 
 /* =================================
-   7. 瞳孔平滑移動
+   11. 圖片載入檢查
 ================================= */
 
-function animateEyes() {
-
-  currentX += (targetX - currentX) * CONFIG.smoothness;
-  currentY += (targetY - currentY) * CONFIG.smoothness;
-
-  // 兩顆眼睛畫在同一張圖上，所以一起移動。
-  iris.style.transform =
-    "translate(" + currentX.toFixed(3) + "px, " + currentY.toFixed(3) + "px)";
-
-  requestAnimationFrame(animateEyes);
-
-}
-
-animateEyes();
-
-
-/* =================================
-   8. 自動眨眼
-================================= */
-
-function blink() {
-
-  if (isBlinking) return;
-
-  isBlinking = true;
-
-  // 隱藏張眼圖層
-  iris.style.opacity = "0";
-
-  // 顯示整張閉眼圖
-  eyelids.style.opacity = "1";
-
-  setTimeout(() => {
-
-    eyelids.style.opacity = "0";
-    iris.style.opacity = "1";
-
-    isBlinking = false;
-
-  }, CONFIG.blinkDuration);
-
-  const next =
-    CONFIG.blinkMin +
-    Math.random() *
-    (CONFIG.blinkMax - CONFIG.blinkMin);
-
-  setTimeout(blink, next);
-
-}
-
-// 啟動眨眼
-setTimeout(blink, 3000);
-
-
-/* =================================
-   9. 點擊角色反應
-================================= */
-
-stage.addEventListener("click", () => {
-
-  // 隨機顯示台詞
-  const randomLine =
-    lines[Math.floor(Math.random() * lines.length)];
-
-  dialogue.textContent = randomLine;
-
-  // 播放角色反應動畫
-  stage.classList.remove("reacting");
-
-  void stage.offsetWidth;
-
-  stage.classList.add("reacting");
-
-});
-
-
-/* =================================
-   10. 圖片載入檢查
-================================= */
-
-[character, iris, eyelids].forEach(img => {
+[character, irisLeft, irisRight, eyelids].forEach((img) => {
 
   img.addEventListener("error", () => {
     console.error("圖片載入失敗：", img.src);
