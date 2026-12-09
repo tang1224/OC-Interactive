@@ -1216,6 +1216,58 @@ if (character.complete && character.naturalWidth) {
 
 });
 
+
+
+/* ===== OC 魔法粒子音效 ===== */
+(() => {
+  let audioContext = null;
+
+  function playMagicSound() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioContext) audioContext = new AC();
+    const ctx = audioContext;
+    if (ctx.state === "suspended") ctx.resume();
+
+    const now = ctx.currentTime;
+    const count = 26;
+    const baseFreq = 9300;
+    const spread = 0.37;
+    const duration = 0.125;
+    const volume = 0.052000000000000005;
+    const jitter = 0.99;
+    const attack = 0.001;
+    const decay = 0.155;
+    const q = 6.7;
+
+    for (let i = 0; i < count; i++) {
+      const start = now + Math.random() * spread;
+      const length = duration * (0.65 + Math.random() * 0.7);
+      const freq = baseFreq * (1 + (Math.random() - 0.5) * jitter);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume * (0.4 + Math.random() * 0.6), start + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(attack + 0.005, length + decay));
+
+      const source = ctx.createOscillator();
+      source.type = "sawtooth";
+      source.frequency.setValueAtTime(freq, start);
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(baseFreq, start);
+      filter.Q.value = q;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(start);
+      source.stop(start + Math.max(attack + 0.01, length + decay + 0.01));
+    }
+  }
+
+  const stage = document.querySelector(".stage");
+  if (stage) stage.addEventListener("pointerdown", playMagicSound);
+})();
+
 </script>
 
 </body>
