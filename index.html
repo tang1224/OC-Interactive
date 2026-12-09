@@ -370,12 +370,13 @@ const CONFIG = {
   // 【打盹】
   // idleToSleep：多久沒有滑鼠或觸控就開始想睡。建議 8000～10000。
   // idleMove：小於此距離（畫面像素）的抖動不算有人在動。
-  // sleepyLid：眼皮不透明度。0 是全開，1 是全閉，0.8 左右像半閉。
+  // sleepyLid：打盹時整張閉眼圖的不透明度。0 是全開，1 是完全閉上。
+  // 設成 1，打盹會慢慢淡成整張閉眼，不會和張眼圖疊出重影。
   // wakeBlink：被叫醒時快速眨一下的時間。
 
   idleToSleep: 9000,
   idleMove: 4,
-  sleepyLid: 0.8,
+  sleepyLid: 1,
   wakeBlink: 90,
 
   // 【臉紅】
@@ -679,7 +680,7 @@ function showRestingLids() {
 
   if (isSleepy) {
     eyelids.classList.add("lowering");
-    applyDozeMask();
+    clearLidMask();
     eyelids.style.opacity = String(CONFIG.sleepyLid);
     return;
   }
@@ -815,8 +816,6 @@ function placeOverlays() {
     const y = metrics.offsetY + eye.y * metrics.height;
     el.style.transformOrigin = x.toFixed(1) + "px " + y.toFixed(1) + "px";
   });
-
-  if (isSleepy && !isBlinking) applyDozeMask();
 
 }
 
