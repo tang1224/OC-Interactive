@@ -49,8 +49,10 @@ body {
   /* 【想睡時的呼吸】閒置打盹時改用這個較慢的節奏。 */
   --sleepy-breath-duration: 7.5s;
 
-  /* 【瞳孔驚嚇縮小】1 是原來的大小。0.74 代表縮到 74%，再彈回來。 */
-  --pupil-shrink: 0.74;
+  /* 【瞳孔驚嚇縮小】1 是原來的大小。0.88 只縮一點，再緩緩回到原尺寸。
+     想更明顯就把數字調小，想更輕就調近 1。
+     速度在下面的 pupil-shrink 動畫，秒數越大越慢、越順。 */
+  --pupil-shrink: 0.88;
 
   /* 【臉紅顏色】中間最深，邊緣要淡到看不見。 */
   --blush-color: rgba(255, 112, 146, 0.72);
@@ -126,14 +128,14 @@ body {
 }
 
 .stage.startled .iris-part {
-  animation: pupil-shrink 0.42s ease-in-out;
+  animation: pupil-shrink 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @keyframes pupil-shrink {
   0%, 100% {
     transform: scale(1);
   }
-  40% {
+  50% {
     transform: scale(var(--pupil-shrink));
   }
 }
