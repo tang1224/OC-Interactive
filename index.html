@@ -44,7 +44,7 @@ body {
      錨點在腳底，只有上半身輕輕抬起，整張圖不會放大縮小。
      數字越大，起伏越明顯。 */
   --breath-duration: 4.5s;
-  --breath-lift: 0.01;
+  --breath-lift: 0.03;
 
   /* 【想睡時的呼吸】閒置打盹時改用這個較慢的節奏。 */
   --sleepy-breath-duration: 7.5s;
@@ -55,7 +55,7 @@ body {
   --pupil-shrink: 0.88;
 
   /* 【臉紅顏色】中間最深，邊緣要淡到看不見。 */
-  --blush-color: rgba(255, 112, 146, 0.72);
+  --blush-color: rgba(255, 112, 146, 0.45);
 }
 
 /* 呼吸專用外層。點擊的傾斜留在 .sprite，兩邊的 transform 才不會互相蓋掉。
@@ -164,9 +164,9 @@ body {
   background: radial-gradient(ellipse at center,
     var(--blush-color) 0%,
     rgba(255, 130, 156, 0.34) 48%,
-    transparent 74%);
+    transparent 45%);
   opacity: 0;
-  transition: opacity 0.7s ease;
+  transition: opacity 0.3s ease;
   pointer-events: none;
 }
 
@@ -184,10 +184,10 @@ body {
     transform: rotate(0deg) scale(1);
   }
   28% {
-    transform: rotate(-1.4deg) scale(1.012);
+    transform: rotate(-0.5deg) scale(1.012);
   }
   58% {
-    transform: rotate(1.05deg) scale(1.006);
+    transform: rotate(0.5deg) scale(1.006);
   }
   82% {
     transform: rotate(-0.35deg) scale(1);
@@ -258,7 +258,7 @@ body {
       <img
         id="character"
         class="layer"
-        src="images/character.PNG"
+        src="images/character.png"
         alt="Character"
         draggable="false"
       >
@@ -288,7 +288,7 @@ body {
       <img
         id="eyelids"
         class="layer"
-        src="images/eyelids.PNG"
+        src="images/eyelids.png"
         alt=""
         draggable="false"
       >
