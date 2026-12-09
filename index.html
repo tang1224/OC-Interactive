@@ -89,32 +89,12 @@ body {
   isolation: isolate;
 }
 
-.stage::after {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  z-index: 5;
-  pointer-events: none;
-
-  background:
-    radial-gradient(
-      ellipse at 50% 48%,
-      transparent 35%,
-      rgba(100, 160, 255, 0.07) 55%,
-      rgba(190, 35, 65, 0.12) 68%,
-      transparent 85%
-    ),
-    radial-gradient(
-      ellipse at 48% 45%,
-      rgba(80, 210, 220, 0.08),
-      transparent 65%
-    );
-
-  filter: blur(22px);
-  mix-blend-mode: screen;
-  opacity: 0.85;
+/* 人物邊緣的柔和紅色光暈 */
+.sprite {
+  filter:
+    drop-shadow(0 0 5px rgba(255, 65, 90, 0.35))
+    drop-shadow(0 0 13px rgba(255, 35, 75, 0.18));
 }
-
 
 
 /* 底圖、虹膜、眼皮、臉紅要一起動，視線和臉才不會分開。
