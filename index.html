@@ -28,6 +28,8 @@ body {
   overflow: hidden;
 }
 
+
+
 .stage {
   position: relative;
   width: min(100vw, 500px);
@@ -174,6 +176,17 @@ body {
   opacity: 1;
 }
 
+/* 觸碰與滑鼠微光特效 */
+#light-effects {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
 /* 【點擊傾斜】角度改這裡。正負是左右搖。 */
 .stage.reacting .sprite {
   animation: reaction 0.55s ease;
@@ -295,6 +308,8 @@ body {
     </div>
   </div>
 
+<canvas id="light-effects" aria-hidden="true"></canvas>
+
   <div class="dialogue" id="dialogue">
     嗯？你在看我嗎？
   </div>
@@ -302,6 +317,258 @@ body {
 </div>
 
 <script>
+
+(() => {
+  const stage = document.querySelector(".stage");
+  const canvas = document.getElementById("light-effects");
+
+  if (!stage || !canvas) return;
+
+  const ctx = canvas.getContext("2d");
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+
+  const particles = [];
+  let halo = null;
+  let animationId = null;
+  let lastMoveTime = 0;
+
+  // ===== 可自行調整的效果參數 =====
+
+  const CONFIG = {
+    // 點擊時產生的粒子數量
+    clickParticles: 10,
+
+    // 滑鼠移動時產生的粒子數量
+    hoverParticles: 3,
+
+    // 粒子最多同時存在的數量
+    maxParticles: 55,
+
+    // 粒子消散時間（毫秒）
+    particleLife: 800,
+
+    // 光暈持續時間
+    haloLife: 200,
+
+    // 光暈最大半徑
+    haloSize: 5,
+
+    // 光粒子的顏色
+    color: "255, 235, 190"
+  };
+
+  // ===== 調整畫布大小 =====
+
+  function resizeCanvas() {
+    const rect = stage.getBoundingClientRect();
+
+    width = rect.width;
+    height = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas);
+
+  // ===== 產生粒子 =====
+
+  function createParticle(x, y, isClick = false) {
+    if (particles.length >= CONFIG.maxParticles) {
+      particles.shift();
+    }
+
+    const angle = Math.random() * Math.PI * 2;
+
+    // 點擊時稍微向外散開，滑鼠移動時比較輕柔
+    const speed = isClick
+      ? 0.25 + Math.random() * 1.1
+      : 0.1 + Math.random() * 0.3;
+
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - (isClick ? 0.2 : 0.1),
+      size: 0.8 + Math.random() * (isClick ? 2.2 : 1.2),
+      life: CONFIG.particleLife * (0.65 + Math.random() * 0.6),
+      maxLife: CONFIG.particleLife,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
+  // ===== 點擊時產生柔和光暈 =====
+
+  function createHalo(x, y) {
+    halo = {
+      x,
+      y,
+      life: CONFIG.haloLife,
+      maxLife: CONFIG.haloLife
+    };
+
+    for (let i = 0; i < CONFIG.clickParticles; i++) {
+      createParticle(x, y, true);
+    }
+
+    startAnimation();
+  }
+
+  // ===== 畫出光暈 =====
+
+  function drawHalo() {
+    if (!halo) return;
+
+    const progress = 1 - halo.life / halo.maxLife;
+    const alpha = Math.sin(progress * Math.PI) * 0.18;
+    const radius = 15 + progress * CONFIG.haloSize;
+
+    const gradient = ctx.createRadialGradient(
+      halo.x, halo.y, 0,
+      halo.x, halo.y, radius
+    );
+
+    gradient.addColorStop(0, `rgba(${CONFIG.color}, ${alpha})`);
+    gradient.addColorStop(0.4, `rgba(${CONFIG.color}, ${alpha * 0.4})`);
+    gradient.addColorStop(1, `rgba(${CONFIG.color}, 0)`);
+
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(halo.x, halo.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ===== 畫出發光粒子 =====
+
+  function drawParticles(delta) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+
+      p.life -= delta;
+
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+
+      p.x += p.vx * delta * 0.06;
+      p.y += p.vy * delta * 0.06;
+
+      // 緩慢飄動
+      p.vx *= 0.995;
+      p.vy *= 0.995;
+
+      const progress = p.life / p.maxLife;
+      const twinkle = 0.7 + Math.sin(p.phase + p.life * 0.012) * 0.3;
+      const alpha = progress * twinkle * 0.7;
+
+      const gradient = ctx.createRadialGradient(
+        p.x, p.y, 0,
+        p.x, p.y, p.size * 3
+      );
+
+      gradient.addColorStop(0, `rgba(255, 250, 225, ${alpha})`);
+      gradient.addColorStop(0.35, `rgba(${CONFIG.color}, ${alpha * 0.7})`);
+      gradient.addColorStop(1, `rgba(${CONFIG.color}, 0)`);
+
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // ===== 動畫迴圈 =====
+
+  let lastFrameTime = 0;
+
+  function animate(timestamp) {
+    const delta = lastFrameTime
+      ? Math.min(timestamp - lastFrameTime, 32)
+      : 16;
+
+    lastFrameTime = timestamp;
+
+    ctx.clearRect(0, 0, width, height);
+
+    ctx.globalCompositeOperation = "lighter";
+
+    if (halo) {
+      halo.life -= delta;
+
+      if (halo.life <= 0) {
+        halo = null;
+      } else {
+        drawHalo();
+      }
+    }
+
+    drawParticles(delta);
+
+    ctx.globalCompositeOperation = "source-over";
+
+    if (particles.length > 0 || halo) {
+      animationId = requestAnimationFrame(animate);
+    } else {
+      animationId = null;
+      lastFrameTime = 0;
+    }
+  }
+
+  function startAnimation() {
+    if (!animationId) {
+      lastFrameTime = 0;
+      animationId = requestAnimationFrame(animate);
+    }
+  }
+
+  // ===== 取得舞台內的點擊座標 =====
+
+  function getPosition(event) {
+    const rect = stage.getBoundingClientRect();
+
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top
+    };
+  }
+
+  // ===== 點擊或觸碰 =====
+
+  stage.addEventListener("pointerdown", (event) => {
+    const pos = getPosition(event);
+    createHalo(pos.x, pos.y);
+  });
+
+  // ===== 滑鼠滑過 =====
+
+  stage.addEventListener("pointermove", (event) => {
+    // 只在滑鼠移動時觸發，避免手機拖動時一直產生粒子
+    if (event.pointerType !== "mouse") return;
+
+    const now = performance.now();
+
+    // 控制產生頻率
+    if (now - lastMoveTime < 45) return;
+    lastMoveTime = now;
+
+    const pos = getPosition(event);
+
+    for (let i = 0; i < CONFIG.hoverParticles; i++) {
+      createParticle(pos.x, pos.y, false);
+    }
+
+    startAnimation();
+  });
+
+})();
 
 /* =================================
    1. 基本設定
